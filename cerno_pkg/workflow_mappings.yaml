@@ -147,7 +147,7 @@ workflows:
       - "https://github.com/trailofbits/onesixtyone"
       - "https://github.com/net-snmp/net-snmp"
 
-  - finding_type_id: "nessus:20007,nessus:26928,nessus:31705,nessus:42873,nessus:65821,nessus:78479,nessus:81606,nessus:83738,nessus:83875,nessus:89058,nessus:104743,nessus:157288"
+  - finding_type_id: "nessus:20007,nessus:26928,nessus:31705,nessus:42873,nessus:65821,nessus:78479,nessus:81606,nessus:83738,nessus:83875,nessus:89058,nessus:104743,nessus:157288,nuclei:weak-cipher-suites"
     workflow_name: "Weak SSL/TLS Configurations"
     description: "Weak or deprecated SSL/TLS configurations — including outdated protocol versions, weak/anonymous/export cipher suites, and exploitable vulnerabilities — should be remediated."
     steps:
@@ -155,6 +155,11 @@ workflows:
         commands:
           - "sudo nmap -A --script=ssl-enum-ciphers,ssl-cert,ssl-date <TARGET>"
         notes: "SSLv2, SSLv3, TLSv1.0, and TLSv1.1 are deprecated and should be disabled. Weak/medium-strength, anonymous, and EXPORT cipher suites must be removed. Check for specific vulnerabilities: POODLE (nessus:78479) exploits SSLv3 CBC padding; FREAK (nessus:65821, nessus:83875) and Logjam (nessus:81606, nessus:83738, nessus:89058) exploit weak EXPORT key exchange. Prefer TLSv1.2+ with strong cipher suites only."
+
+      - title: "Reached from nuclei weak-cipher-suites: identify static-RSA (non-forward-secret) suites"
+        commands:
+          - "nmap -Pn -p <PORT> --script ssl-enum-ciphers <TARGET>"
+        notes: "The template fires on suites such as TLS_RSA_WITH_AES_256_CBC_SHA. Every suite named TLS_RSA_WITH_* uses static RSA key exchange and has no forward secrecy: anyone who later obtains the server's private key can decrypt recorded sessions. List all of them, not only the one nuclei named. 'cipher preference: server' with ECDHE suites ordered first reduces how often a modern client negotiates static RSA, but the suites remain available to any client that offers only them, so the finding stands. A host offering only ECDHE/DHE AEAD suites = false positive. Identical results across a load-balanced or HA pair can be shown once and listed for every host."
 
     references:
       - "https://www.tenable.com/plugins/nessus/20007"
@@ -169,6 +174,8 @@ workflows:
       - "https://www.tenable.com/plugins/nessus/89058"
       - "https://www.tenable.com/plugins/nessus/104743"
       - "https://www.tenable.com/plugins/nessus/157288"
+      - "https://cloud.projectdiscovery.io/public/weak-cipher-suites"
+      - "https://csrc.nist.gov/pubs/sp/800/52/r2/final"
       - "https://www.blackhillsinfosec.com/testing-tls-and-certificates/"
 
   - finding_type_id: "nessus:42263"
@@ -354,14 +361,14 @@ workflows:
       - "https://nvd.nist.gov/vuln/detail/CVE-2026-1642"
       - "https://endoflife.date/nginx"
 
-  - finding_type_id: "nuclei:http-missing-security-headers"
+  - finding_type_id: "nuclei:http-missing-security-headers,nessus:50344"
     workflow_name: "HTTP Missing Security Headers"
     description: "Confirm which security response headers are absent. The nuclei template fires one matcher per missing header, so verify every header it named, not just HSTS."
     steps:
       - title: "Pull the full response header set"
         commands:
           - "curl -sk --max-time 15 -D - -o /dev/null https://<TARGET>:<PORT>/"
-        notes: "Compare against the matcher names in the nuclei output. Check for: Strict-Transport-Security, Content-Security-Policy, X-Frame-Options (or CSP frame-ancestors), X-Content-Type-Options, Referrer-Policy, Permissions-Policy, Cross-Origin-Opener-Policy, Cross-Origin-Embedder-Policy, Cross-Origin-Resource-Policy, X-Permitted-Cross-Domain-Policies. Each matcher whose header is absent = confirmed. Use GET, not -I: some servers and WAFs only add headers to GET responses. If the root redirects, also check the final landing page (add -L) and an authenticated page if one is in scope."
+        notes: "Compare against the matcher names in the nuclei output. Check for: Strict-Transport-Security, Content-Security-Policy, X-Frame-Options (or CSP frame-ancestors), X-Content-Type-Options, Referrer-Policy, Permissions-Policy, Cross-Origin-Opener-Policy, Cross-Origin-Embedder-Policy, Cross-Origin-Resource-Policy, X-Permitted-Cross-Domain-Policies. Each matcher whose header is absent = confirmed. Use GET, not -I: some servers and WAFs only add headers to GET responses. If the root redirects, also check the final landing page (add -L) and an authenticated page if one is in scope. Reached from Nessus 50344 (missing or permissive CSP frame-ancestors): a page that sends X-Frame-Options: DENY or SAMEORIGIN is still protected against framing in every current browser, so report it as a false positive (or an informational note recommending frame-ancestors) rather than as clickjacking. Read header names carefully, not just values: browsers ignore misspelled names (e.g. transposed letters in Content-Security-Policy), so a misspelled CSP header is the same as no CSP - report it as an observation and name the typo."
 
       - title: "Spot-check a second path and an API response"
         commands:
@@ -376,6 +383,7 @@ workflows:
     references:
       - "https://github.com/projectdiscovery/nuclei-templates/blob/main/http/misconfiguration/http-missing-security-headers.yaml"
       - "https://owasp.org/www-project-secure-headers/"
+      - "https://www.tenable.com/plugins/nessus/50344"
 
   - finding_type_id: "nuclei:weak-csp-detect,nuclei:csp-script-src-wildcard,burp:00200503,burp:00200504,burp:00200505,burp:00200508"
     workflow_name: "Weak Content Security Policy"
@@ -429,7 +437,7 @@ workflows:
       - "https://github.com/projectdiscovery/nuclei-templates/blob/main/http/misconfiguration/xss-deprecated-header.yaml"
       - "https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/X-XSS-Protection"
 
-  - finding_type_id: "nuclei:options-method"
+  - finding_type_id: "nuclei:options-method,nessus:43111"
     workflow_name: "Verify Advertised HTTP Methods and TRACE Handling"
     description: "Confirm which methods the server advertises via OPTIONS, then test whether TRACE is actually honored (Cross-Site Tracing)."
     steps:
@@ -441,11 +449,12 @@ workflows:
       - title: "Test whether TRACE echoes the request"
         commands:
           - "curl -sk --max-time 15 -i -X TRACE -H 'X-Trace-Test: cerno' https://<TARGET>:<PORT>/"
-        notes: "Vulnerable (XST) only if the response is 200 with Content-Type message/http and the body echoes the request, including the X-Trace-Test header. A 405/501 response or no echo means TRACE is merely advertised (e.g. IIS returns 501) - report as informational at most. Test advertised PUT/DELETE separately and only against a harmless, tester-owned path."
+        notes: "Vulnerable (XST) only if the response is 200 with Content-Type message/http and the body echoes the request, including the X-Trace-Test header. A 405/501 response or no echo means TRACE is merely advertised (e.g. IIS returns 501) - report as informational at most. Test advertised PUT/DELETE separately and only against a harmless, tester-owned path. Reached from Nessus 43111 (HTTP Methods Allowed per directory): Nessus lists methods it inferred per directory, not methods proven to work; re-run both commands against each directory Nessus named. Behind a CDN or WAF, check who answered: a 405/403 carrying CDN headers (e.g. Server: cloudflare, CF-RAY) means the edge blocked the method before it reached the origin, so the Nessus result does not describe what an attacker can reach = false positive unless the origin is directly reachable."
 
     references:
       - "https://github.com/projectdiscovery/nuclei-templates/blob/main/http/miscellaneous/options-method.yaml"
       - "https://owasp.org/www-community/attacks/Cross_Site_Tracing"
+      - "https://www.tenable.com/plugins/nessus/43111"
 
   - finding_type_id: "nuclei:swagger-api"
     workflow_name: "Public Swagger / OpenAPI Documentation"
@@ -500,9 +509,9 @@ workflows:
       - "https://nmap.org/nsedoc/scripts/http-bigip-cookie.html"
       - "https://my.f5.com/manage/s/article/K14784"
 
-  - finding_type_id: "nuclei:ssl-issuer,nuclei:ssl-dns-names,nuclei:wildcard-tls,burp:01000100"
+  - finding_type_id: "nuclei:ssl-issuer,nuclei:ssl-dns-names,nuclei:wildcard-tls,burp:01000100,nuclei:untrusted-root-certificate,nessus:83298"
     workflow_name: "TLS Certificate Review (Issuer, SANs, Wildcard)"
-    description: "Pull the leaf certificate once to settle the certificate-inventory templates: issuer, subject alternative names, wildcard use and validity. Also covers Burp's informational 'TLS certificate' issue, which is inventory unless Burp reports the certificate as untrusted, expired or mismatched."
+    description: "Pull the leaf certificate once to settle the certificate-inventory templates: issuer, subject alternative names, wildcard use and validity. Also covers Burp's informational 'TLS certificate' issue, which is inventory unless Burp reports the certificate as untrusted, expired or mismatched. Also settles nuclei untrusted-root-certificate (chain does not validate) and Nessus 83298 (certificate in the chain expiring soon)."
     steps:
       - title: "Dump the leaf certificate"
         commands:
@@ -514,11 +523,24 @@ workflows:
           - "sslscan --no-colour --show-certificates <TARGET>:<PORT>"
         notes: "Use when the issuer or chain looks wrong (missing intermediate, unexpected CA). Compare Subject and Issuer for each certificate in the chain."
 
+      - title: "Validate the chain against the system trust store (untrusted-root-certificate)"
+        commands:
+          - "echo | timeout 20 openssl s_client -connect <TARGET>:<PORT> -servername <HOSTNAME> -showcerts 2>&1 | grep -E '^ *[0-9] s:|^ *i:|Verify return code|verify error'"
+        notes: "Confirmed: 'Verify return code: 19 (self-signed certificate in certificate chain)', 20/21 (unable to get local issuer certificate) or 18 (self-signed leaf); the s:/i: lines name the untrusted issuer, often an internal enterprise CA. 'Verify return code: 0 (ok)' = false positive (retry with the correct -servername first: SNI-dependent hosts can serve a default internal certificate without it, and a CDN-fronted host may need its hostname rather than the IP). An internal CA on an internet-facing service is reportable even when the clients are managed devices that trust it, because any other client gets a warning or must disable validation."
+
+      - title: "Check expiry dates (Nessus 83298, certificate expiring soon)"
+        commands:
+          - "echo | timeout 20 openssl s_client -connect <TARGET>:<PORT> -servername <HOSTNAME> 2>/dev/null | openssl x509 -noout -subject -enddate"
+          - "echo | timeout 20 openssl s_client -connect <TARGET>:<PORT> -servername <HOSTNAME> 2>/dev/null | openssl x509 -noout -checkend 5184000 && echo 'valid for 60+ days' || echo 'expires within 60 days'"
+        notes: "notAfter is the expiry date (GMT). Nessus flags certificates expiring within 60 days by default; -checkend takes seconds (5184000 = 60 days). Nessus also checks intermediates: if the leaf is fine, re-run the -showcerts step above and read each certificate's dates. Expiring-soon is an informational/maintenance note rather than a rated finding; an already-expired certificate (notAfter in the past, verify error 10) is reportable. Services sharing one certificate (e.g. HTTPS and another TLS service on the same host) can be listed together."
+
     references:
       - "https://github.com/projectdiscovery/nuclei-templates/blob/main/ssl/detect-ssl-issuer.yaml"
       - "https://github.com/projectdiscovery/nuclei-templates/blob/main/ssl/ssl-dns-names.yaml"
       - "https://github.com/projectdiscovery/nuclei-templates/blob/main/ssl/wildcard-tls.yaml"
       - "https://nmap.org/nsedoc/scripts/ssl-cert.html"
+      - "https://cloud.projectdiscovery.io/public/untrusted-root-certificate"
+      - "https://www.tenable.com/plugins/nessus/83298"
 
   - finding_type_id: "nuclei:azure-domain-tenant"
     workflow_name: "Microsoft Entra ID Tenant Discovery"
@@ -645,7 +667,7 @@ workflows:
       - "https://datatracker.ietf.org/doc/html/rfc6749#section-10.5"
       - "https://datatracker.ietf.org/doc/html/rfc7636"
 
-  - finding_type_id: "burp:00500080"
+  - finding_type_id: "burp:00500080,nessus:136929"
     workflow_name: "Vulnerable or Unsupported JavaScript Dependency"
     description: "Confirm the library version actually served, then decide whether it is unsupported (end of life) or unpatched, and which advisories apply."
     steps:
@@ -660,6 +682,11 @@ workflows:
           - "grep -oE '.{0,40}\"[0-9]+\\.[0-9]+\\.[0-9]+\".{0,10}' js_dependency.js | sort -u | head -40"
         notes: "Unbundled libraries usually state the version in the licence banner (e.g. 'jQuery JavaScript Library vX.Y.Z'). Minified framework bundles drop banners and rename symbols, so look for a version literal passed to a constructor (Angular compiles 'new Version(\"x.y.z\")' to a renamed constructor such as 'new Ab(\"x.y.z\")'). Confirm in a browser console on the live page where possible: document.querySelector('[ng-version]')?.getAttribute('ng-version') for Angular 2+, jQuery.fn.jquery, React.version. Burp sometimes matches a version from a comment or a different bundled copy; the served runtime version is what counts."
 
+      - title: "Confirm the page actually loads the flagged file"
+        commands:
+          - "curl -sk -L --max-time 20 https://<TARGET>:<PORT>/<PAGE_PATH> | grep -n -iE '<!--|-->|<script[^>]+src=[^>]*<LIBRARY>'"
+        notes: "Nessus (e.g. 136929, jQuery 1.2 < 3.5.0 Multiple XSS) and Burp flag a library from a file or a page reference, not from what the browser executes. Repeat for each page the scanner named (Nessus 'Web Application Sitemap'/'Web mirroring' output lists them). Confirmed: an active <script src> for the vulnerable version. False positive: the tag sits between <!-- and --> (check the line numbers) and a newer version is loaded instead, or the file is present on disk but no page references it; recommend deleting orphaned copies as a clean-up item. Record the line number of the active tag for the report."
+
       - title: "Look up support status and advisories"
         commands:
           - "curl -s https://endoflife.date/api/<PRODUCT>.json | jq -r '.[] | [.cycle, (.eol|tostring), .latest] | @tsv' | head -20"
@@ -669,6 +696,7 @@ workflows:
 
     references:
       - "https://portswigger.net/kb/issues/00500080"
+      - "https://www.tenable.com/plugins/nessus/136929"
       - "https://endoflife.date/"
       - "https://osv.dev/"
       - "https://github.com/RetireJS/retire.js"
@@ -696,7 +724,7 @@ workflows:
       - "https://portswigger.net/web-security/cors"
       - "https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS"
 
-  - finding_type_id: "burp:00400c00"
+  - finding_type_id: "burp:00400c00,nessus:47830"
     workflow_name: "Input Returned in Response (Reflected)"
     description: "Confirm the reflection, identify the context it lands in and whether special characters survive, to decide whether it is a cross-site scripting lead or harmless."
     steps:
@@ -708,8 +736,14 @@ workflows:
       - title: "Check whether a CSP would block exploitation"
         notes: "If raw characters survive, check the page's Content-Security-Policy (see the Weak Content Security Policy workflow). A policy with 'unsafe-inline' does not stop an injected inline script. If nothing executes and characters are encoded, report as informational or not at all."
 
+      - title: "Reached from Nessus 47830 (CGI Generic Injectable Parameter): test the exact request Nessus used"
+        commands:
+          - "curl -sk --max-time 15 -o - --data-urlencode '<PARAM>=cerno8f3a\"><b>x</b>' https://<TARGET>:<PORT>/<PATH> | grep -oE '.{0,80}cerno8f3a.{0,80}'"
+        notes: "Nessus 47830 only reports that a parameter reflects input; it does not prove injection. Take the method, path and parameter from the plugin output (ASP.NET forms often POST long names such as ctl00$<PLACEHOLDER>$<FIELD> - pass them with --data-urlencode so the $ characters are encoded), and use the GET step above for query-string parameters such as ReturnUrl. Read the reflection exactly as in step 1: HTML-encoded = false positive; raw characters = test properly in Burp. For redirect parameters (ReturnUrl, next, url), also check whether an absolute external URL is accepted as an open redirect."
+
     references:
       - "https://portswigger.net/kb/issues/00400c00"
+      - "https://www.tenable.com/plugins/nessus/47830"
       - "https://portswigger.net/web-security/cross-site-scripting/contexts"
 
   - finding_type_id: "burp:00400f00"
@@ -776,3 +810,40 @@ workflows:
 
     references:
       - "https://github.com/PortSwigger/js-miner"
+
+  - finding_type_id: "nuclei:CVE-2020-27838"
+    workflow_name: "Keycloak Unauthenticated Client Configuration Disclosure (CVE-2020-27838)"
+    description: "Confirm the client-registrations endpoint returns client configuration without authentication, fingerprint the Keycloak version for support status, and map the rest of the exposed surface with non-destructive checks."
+    steps:
+      - title: "Request the admin-console client representation without authentication"
+        commands:
+          - "curl -sk -i --max-time 20 https://<TARGET>:<PORT>/auth/realms/master/clients-registrations/default/security-admin-console"
+        notes: "Vulnerable: HTTP 200 with a JSON body containing \"clientId\":\"security-admin-console\" (often with redirectUris, protocolMappers and a 'secret' field). Not vulnerable: 401/403. Keycloak 17+ drops the /auth prefix, so retry without it on a 404. Redact every 'secret' value before the output goes into Cerno notes or the report (pipe through: sed -E 's/(\"secret\":\")[^\"]*/\\1<REDACTED>/'). A public client's secret is usually not usable on its own; the finding is the anonymous configuration disclosure plus what it says about the server's patch level."
+
+      - title: "Fingerprint the Keycloak version"
+        commands:
+          - "curl -sk --max-time 20 https://<TARGET>:<PORT>/auth/ | grep -oE 'resources/[0-9][0-9A-Za-z.]*' | sort -u"
+          - "curl -sk --max-time 20 https://<TARGET>:<PORT>/auth/realms/master/.well-known/openid-configuration | jq -r .issuer"
+        notes: "Older releases embed the version in static resource paths (e.g. resources/<x.y.z>); newer ones use a random hash, so nothing matches. CVE-2020-27838 is fixed in 12.0.0. Compare the version with https://endoflife.date/keycloak: any version older than the oldest supported branch = Unsupported Software. The issuer URL gives the public hostname; matching issuers on several IPs indicate nodes of one deployment."
+
+      - title: "Check whether the admin console is exposed"
+        commands:
+          - "for p in /auth/admin/ /auth/admin/master/console/; do printf '%s ' \"$p\"; curl -sk -o /dev/null -w '%{http_code}\\n' --max-time 20 https://<TARGET>:<PORT>$p; done"
+        notes: "200 (or a redirect to the master realm login page) = admin console reachable from the internet; report it with the finding. 403/404 while /auth/realms/ answers = a reverse-proxy rule blocks it, which is a compensating control worth naming. Do not attempt to log in: credential guessing is outside a typical external scope."
+
+      - title: "Enumerate realms and check for open self-registration"
+        commands:
+          - "for r in master <REALM_GUESSES>; do printf '%-20s ' \"$r\"; curl -sk -o /dev/null -w '%{http_code}\\n' --max-time 15 https://<TARGET>:<PORT>/auth/realms/$r/.well-known/openid-configuration; done"
+          - "curl -sk -L --max-time 20 'https://<TARGET>:<PORT>/auth/realms/<REALM>/protocol/openid-connect/auth?client_id=account&response_type=code&redirect_uri=https://<TARGET>:<PORT>/auth/realms/<REALM>/account' | grep -ioE 'login-actions/registration[^\"]*|>Register<'"
+        notes: "<REALM_GUESSES> is a short space-separated list built from the organisation, product and hostname (e.g. company name, product name, 'internal', 'users'). HTTP 200 = the realm exists. A registration link on a realm's login page means anyone can create an account; record it but do not register (account creation is persistent and would need client approval)."
+
+      - title: "Optional, with approval: CVE-2020-10770 blind SSRF via request_uri (fixed in 13.0.0)"
+        commands:
+          - "curl -sk -i --max-time 20 'https://<TARGET>:<PORT>/auth/realms/master/protocol/openid-connect/auth?client_id=account&response_type=code&scope=openid&request_uri=https://<OOB_HOST>/cerno'"
+        notes: "<OOB_HOST> must be a listener the tester controls (interactsh, Burp Collaborator). Confirmed: an HTTP or DNS callback from the target. If requests carrying request_uri are rejected (e.g. 403) while the same request without it is not, a proxy/WAF rule blocks the parameter: report the underlying version exposure and name the compensating control. Do not point request_uri at internal addresses. Not covered by this workflow and needing explicit approval: checks that change state (e.g. reset-credentials account-takeover PoCs, dynamic client registration) or need authentication."
+
+    references:
+      - "https://nvd.nist.gov/vuln/detail/CVE-2020-27838"
+      - "https://cloud.projectdiscovery.io/public/CVE-2020-27838"
+      - "https://nvd.nist.gov/vuln/detail/CVE-2020-10770"
+      - "https://endoflife.date/keycloak"

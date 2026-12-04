@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.3] - 2026-12-04
+
+### Added
+
+- **A bundled verification workflow for `nuclei:CVE-2020-27838` (34 → 35)** — Keycloak unauthenticated client configuration disclosure: the unauthenticated request with secret redaction, version fingerprinting, admin console exposure, realm enumeration, a self-registration check that only detects the registration link, and an optional CVE-2020-10770 out-of-band SSRF test. Every state-changing or authenticated step says in its notes that it needs explicit sign-off first.
+
+### Changed
+
+- **Six existing workflows now cover more finding ids and carry more steps.** Each addition is a finding that previously resolved to no workflow at all, or to one that stopped short of the check a tester actually needs:
+  - *Weak SSL/TLS Configurations* now also matches `nuclei:weak-cipher-suites`, with a step that isolates static-RSA (`TLS_RSA_WITH_*`, no forward secrecy) suites and explains why server-side cipher preference does not remove the exposure.
+  - *TLS Certificate Review* now also matches `nuclei:untrusted-root-certificate` and `nessus:83298`, with steps to validate the chain through `openssl` (how to read the verify return codes, and retrying with SNI) and to check expiry with `-enddate` / `-checkend`.
+  - *HTTP Missing Security Headers* now also matches `nessus:50344`; the existing X-Frame-Options step already covers the missing `frame-ancestors` check, and browsers ignore a misspelled header name.
+  - *Verify Advertised HTTP Methods and TRACE Handling* now also matches `nessus:43111`, re-testing each directory Nessus lists and treating a 405/403 from a CDN or WAF as never having reached the origin.
+  - *Vulnerable or Unsupported JavaScript Dependency* now also matches `nessus:136929`, with a step that confirms the page actually loads the flagged file — ruling out a commented-out or orphaned copy.
+  - *Input Returned in Response (Reflected)* now also matches `nessus:47830`, adding a POST test for ASP.NET form parameters (`--data-urlencode`) and an open-redirect check for return-URL parameters.
+
 ## [4.0.2] - 2026-11-23
 
 ### Changed
