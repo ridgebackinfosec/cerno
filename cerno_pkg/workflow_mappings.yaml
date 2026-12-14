@@ -285,6 +285,11 @@ workflows:
           - "nmap -Pn -p <PORT> --script ssl-enum-ciphers <TARGET>"
         notes: "Use when sslscan is unavailable or for graded output. Each protocol section lists its ciphers with a letter grade; any SSLv3/TLSv1.0/TLSv1.1 section, or a cipher graded below A (CBC, 3DES, RC4, non-PFS), is reportable. TLSv1.2/1.3 only with 'least strength: A' = nothing to report. For nuclei tls-version (which just lists the versions seen), this settles whether a legacy version is actually offered."
 
+      - title: "Capture the certificate alongside the protocol scan"
+        commands:
+          - "sslscan --show-certificate <TARGET>:<PORT>"
+        notes: "Running sslscan with --show-certificate instead of --no-colour additionally dumps the leaf certificate (subject, SAN, issuer, validity dates) in the same pass, covering the related certificate-review workflows without a second connection."
+
     references:
       - "https://www.tenable.com/plugins/nessus/56984"
       - "https://github.com/projectdiscovery/nuclei-templates/blob/main/ssl/tls-version.yaml"
@@ -451,6 +456,11 @@ workflows:
           - "curl -sk --max-time 15 -i -X TRACE -H 'X-Trace-Test: cerno' https://<TARGET>:<PORT>/"
         notes: "Vulnerable (XST) only if the response is 200 with Content-Type message/http and the body echoes the request, including the X-Trace-Test header. A 405/501 response or no echo means TRACE is merely advertised (e.g. IIS returns 501) - report as informational at most. Test advertised PUT/DELETE separately and only against a harmless, tester-owned path. Reached from Nessus 43111 (HTTP Methods Allowed per directory): Nessus lists methods it inferred per directory, not methods proven to work; re-run both commands against each directory Nessus named. Behind a CDN or WAF, check who answered: a 405/403 carrying CDN headers (e.g. Server: cloudflare, CF-RAY) means the edge blocked the method before it reached the origin, so the Nessus result does not describe what an attacker can reach = false positive unless the origin is directly reachable."
 
+      - title: "Re-test against each directory Nessus named"
+        commands:
+          - "curl -sk --max-time 15 -i -X OPTIONS https://<TARGET>:<PORT>/<PATH>"
+        notes: "<PATH> is one of the per-directory paths Nessus 43111 listed for this target (e.g. a discovered application directory) - repeat for each directory named in the finding. One verified run surfaced a false positive this way: Nessus had inferred unsafe/WebDAV verbs from generic routing behavior, but live OPTIONS requests against the specific flagged directories showed only standard methods."
+
     references:
       - "https://github.com/projectdiscovery/nuclei-templates/blob/main/http/miscellaneous/options-method.yaml"
       - "https://owasp.org/www-community/attacks/Cross_Site_Tracing"
@@ -598,6 +608,11 @@ workflows:
         commands:
           - "curl -sk --max-time 15 -o - -w '\\n%{http_code} %{size_download}\\n' 'https://<TARGET>:<PORT>/?cerno=%3Cscript%3Ealert(1)%3C%2Fscript%3E' | tail -n 20"
         notes: "Compare with a plain request to the same URL. A 403/406/501, a 'Request Rejected' page with a support ID (F5 ASM), an Incapsula incident ID or a Cloudflare challenge = confirmed and identifies the product. Send this once; repeated probes can get the tester's IP blocked. A WAF is informational, not a vulnerability. Note in the methodology that scanner results may under-report because of it, and ask whether the client wants the tester's source IP allowlisted per the ROE."
+
+      - title: "Quick CDN/WAF header check without triggering a block page"
+        commands:
+          - "curl -skI --max-time 15 https://<TARGET>:<PORT>/"
+        notes: "A plain HEAD request is a faster, lower-noise first pass than the attack-signature probe above for providers that expose themselves via headers alone (e.g. CloudFront's x-amz-cf-id/x-cache/via, Akamai's X-Akamai-*); run it before the signature-based block-page test if minimizing requests to the target matters."
 
     references:
       - "https://github.com/projectdiscovery/nuclei-templates/blob/main/http/technologies/waf-detect.yaml"
@@ -847,3 +862,171 @@ workflows:
       - "https://cloud.projectdiscovery.io/public/CVE-2020-27838"
       - "https://nvd.nist.gov/vuln/detail/CVE-2020-10770"
       - "https://endoflife.date/keycloak"
+
+  - finding_type_id: "nessus:42822"
+    workflow_name: "Strict Transport Security (STS) Detection"
+    description: "Verify: Strict Transport Security (STS) Detection"
+    steps:
+      - title: "Check for the Strict-Transport-Security header"
+        commands:
+          - "curl -skI --max-time 15 https://<TARGET>:<PORT>/"
+        notes: "Presence of Strict-Transport-Security in the response headers confirms HSTS is enforced; the max-age value (and includeSubDomains/preload flags) determine the actual scope. Purely informational - there is no vulnerable/not-vulnerable split here, only confirming the header is as reported."
+
+    references:
+      - "https://www.tenable.com/plugins/nessus/42822"
+
+  - finding_type_id: "nessus:10302"
+    workflow_name: "Web Server robots.txt Information Disclosure"
+    description: "Verify: Web Server robots.txt Information Disclosure"
+    steps:
+      - title: "Retrieve robots.txt"
+        commands:
+          - "curl -sk --max-time 15 https://<TARGET>:<PORT>/robots.txt"
+        notes: "A 200 response with Disallow/Allow entries confirms the file is served and lists the disclosed paths; a 404 means nothing to report. Informational only - the file itself does not expose anything beyond what it lists, but note any paths that look sensitive (admin panels, backup/staging areas)."
+
+    references:
+      - "https://www.tenable.com/plugins/nessus/10302"
+
+  - finding_type_id: "nessus:22964"
+    workflow_name: "Service Detection"
+    description: "Verify: Service Detection"
+    steps:
+      - title: "Fingerprint the service banner"
+        commands:
+          - "curl -sIk --max-time 10 https://<TARGET>/"
+        notes: "Compare the Server/response banner against what Nessus reported for this port; a mismatch (different product/version) is worth a second look, a match just confirms the detection."
+
+    references:
+      - "https://www.tenable.com/plugins/nessus/22964"
+
+  - finding_type_id: "nessus:12053"
+    workflow_name: "Host Fully Qualified Domain Name (FQDN) Resolution"
+    description: "Verify: Host Fully Qualified Domain Name (FQDN) Resolution"
+    steps:
+      - title: "Resolve the reported hostname"
+        commands:
+          - "host <TARGET>"
+        notes: "Confirms the FQDN Nessus associated with this IP still resolves; compare the returned address against the originally scanned target."
+
+    references:
+      - "https://www.tenable.com/plugins/nessus/12053"
+
+  - finding_type_id: "nessus:24260"
+    workflow_name: "HyperText Transfer Protocol (HTTP) Information"
+    description: "Verify: HyperText Transfer Protocol (HTTP) Information"
+    steps:
+      - title: "Capture the full response header set"
+        commands:
+          - "curl -sI -k --max-time 10 https://<TARGET>/"
+        notes: "Purely informational - there is no pass/fail here, just confirming the header set Nessus captured is still accurate."
+
+    references:
+      - "https://www.tenable.com/plugins/nessus/24260"
+
+  - finding_type_id: "nessus:10107"
+    workflow_name: "HTTP Server Type and Version"
+    description: "Verify: HTTP Server Type and Version"
+    steps:
+      - title: "Read the Server header"
+        commands:
+          - "curl -sI -k --max-time 10 https://<TARGET>/"
+        notes: "Compare the returned Server value/version against Nessus's reported banner. Note that many servers (or a fronting CDN/WAF) suppress or rewrite this header, so its absence does not necessarily mean the underlying server changed."
+
+    references:
+      - "https://www.tenable.com/plugins/nessus/10107"
+
+  - finding_type_id: "nessus:91634"
+    workflow_name: "HyperText Transfer Protocol (HTTP) Redirect Information"
+    description: "Verify: HyperText Transfer Protocol (HTTP) Redirect Information"
+    steps:
+      - title: "Follow the redirect chain"
+        commands:
+          - "curl -sI -L --max-time 10 https://<TARGET>/"
+        notes: "The -L flag follows every hop; compare the final URL and intermediate Location headers against what Nessus reported."
+
+    references:
+      - "https://www.tenable.com/plugins/nessus/91634"
+
+  - finding_type_id: "nessus:94761"
+    workflow_name: "SSL Root Certification Authority Certificate Information"
+    description: "Verify: SSL Root Certification Authority Certificate Information"
+    steps:
+      - title: "Dump the verbose TLS handshake and chain"
+        commands:
+          - "curl -v --insecure --max-time 10 https://<TARGET>/"
+        notes: "curl -v prints the full certificate chain it received; cross-reference the issuer/subject of the top-of-chain certificate against Nessus's reported root CA."
+
+    references:
+      - "https://www.tenable.com/plugins/nessus/94761"
+
+  - finding_type_id: "nessus:138330"
+    workflow_name: "TLS Version 1.3 Protocol Detection"
+    description: "Verify: TLS Version 1.3 Protocol Detection"
+    steps:
+      - title: "Confirm TLS 1.3 is offered"
+        commands:
+          - "sslscan --show-certificate <TARGET>:<PORT>"
+        notes: "Look for 'TLSv1.3 enabled' in the 'SSL/TLS Protocols' block; absence here while Nessus reported it enabled is worth a second look (e.g. a load-balanced host where only some backends support 1.3)."
+
+    references:
+      - "https://www.tenable.com/plugins/nessus/138330"
+
+  - finding_type_id: "nessus:46180"
+    workflow_name: "Additional DNS Hostnames"
+    description: "Verify: Additional DNS Hostnames"
+    steps:
+      - title: "Resolve each additional hostname Nessus reported"
+        commands:
+          - "host <TARGET>"
+        notes: "Run against the additional hostname(s) Nessus reported for this target. NOERROR with an answer confirms the hostname is live; NOERROR with zero answers and only an SOA in the authority section means the record does not exist at all - worth noting explicitly, since it means the name is not independently reachable even though its parent domain is actively hosted."
+
+    references:
+      - "https://www.tenable.com/plugins/nessus/46180"
+
+  - finding_type_id: "nessus:91815"
+    workflow_name: "Web Application Sitemap"
+    description: "Verify: Web Application Sitemap"
+    steps:
+      - title: "Run curl"
+        commands:
+          - "curl -sk --max-time 10 https://<TARGET>:<PORT>/<PATH>"
+        notes: "<PATH> should be a page Nessus's sitemap crawl actually reported for this target (e.g. the application's login page). The sitemap finding is inherently app-specific, so there is no single generic path that applies to every target."
+
+    references:
+      - "https://www.tenable.com/plugins/nessus/91815"
+
+  - finding_type_id: "nuclei:tech-detect"
+    workflow_name: "Wappalyzer Technology Detection"
+    description: "Verify: Wappalyzer Technology Detection"
+    steps:
+      - title: "Fetch the page and inspect for technology fingerprints"
+        commands:
+          - "curl -sk --max-time 15 https://<TARGET>:<PORT>/<PATH>"
+        notes: "nuclei's tech-detect matches on response body/headers (e.g. framework-specific markers like ng-app=, X-Powered-By, generator meta tags). <PATH> should be the URL nuclei actually matched-at; confirm the same marker is still present in a live fetch."
+
+    references:
+      - "https://github.com/projectdiscovery/nuclei-templates/blob/main/http/technologies/tech-detect.yaml"
+
+  - finding_type_id: "nuclei:s3-detect"
+    workflow_name: "Detect Amazon-S3 Bucket"
+    description: "Verify: Detect Amazon-S3 Bucket"
+    steps:
+      - title: "Request the exact nuclei-matched path and check for an S3 error body"
+        commands:
+          - "curl -sk --max-time 15 https://<TARGET>:<PORT>/%c0"
+        notes: "A classic S3 XML error body (<Error><Code>...) confirms an S3 (or S3-compatible, e.g. CloudFront-fronted S3) origin. Note: this template's match is often a generic malformed-path probe rather than a named bucket - a positive result confirms an S3 origin exists, not that a specific bucket name or its contents are exposed. Do not treat it as proof of a concretely identified exposed bucket without further evidence (e.g. an actual bucket name in the response)."
+
+    references:
+      - "https://github.com/projectdiscovery/nuclei-templates/blob/main/http/technologies/s3-detect.yaml"
+
+  - finding_type_id: "nuclei:soa-detect"
+    workflow_name: "SOA Record Service - Detection"
+    description: "Verify: SOA Record Service - Detection"
+    steps:
+      - title: "Query the SOA record"
+        commands:
+          - "dig SOA <TARGET>"
+        notes: "An authoritative SOA naming a cloud provider's managed DNS (e.g. awsdns-*.amazon.com, azure-dns.*, domaincontrol.com) confirms DNS is hosted with that provider. Purely informational, not a finding on its own."
+
+    references:
+      - "https://github.com/projectdiscovery/nuclei-templates/blob/main/dns/soa-detect.yaml"
