@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.4] - 2026-12-14
+
+### Added
+
+- **14 new bundled verification workflows (35 → 49)**, all for finding types that previously resolved to no workflow at all. Most are informational findings where the verification question is "is what the scanner reported still true?" rather than "is this exploitable":
+  - Nessus: `42822` Strict Transport Security detection, `10302` robots.txt information disclosure, `22964` service detection, `12053` host FQDN resolution, `24260` HTTP information, `10107` HTTP server type and version, `91634` HTTP redirect information, `94761` SSL root CA certificate information, `138330` TLS 1.3 protocol detection, `46180` additional DNS hostnames, `91815` web application sitemap.
+  - nuclei: `tech-detect` (Wappalyzer technology detection), `s3-detect` (noting that a match confirms an S3 or S3-compatible origin, not a concretely identified exposed bucket), `soa-detect`.
+
+### Changed
+
+- **Three existing workflows gained a step:**
+  - *Weak SSL/TLS Configurations* now captures the leaf certificate in the same pass with `sslscan --show-certificate`, covering the related certificate-review workflows without a second connection.
+  - *Verify Advertised HTTP Methods and TRACE Handling* now re-tests `OPTIONS` against each directory Nessus `43111` named, since Nessus infers per-directory methods rather than proving them — one verified run surfaced a false positive this way.
+  - *WAF Detection* now offers a plain `curl -I` header check as a lower-noise first pass for providers that identify themselves in response headers, before the attack-signature probe that risks a block.
+
+### Fixed
+
+- `docs/CUSTOM_WORKFLOWS.md` still cited 35 bundled workflows; corrected to 49.
+
 ## [4.0.3] - 2026-12-04
 
 ### Added
