@@ -32,7 +32,7 @@ dependencies = [
     "shellingham>=1.5,<2",  # Required by typer for add_completion shell detection
     "pyperclip>=1.8,<2",
     "loguru>=0.7.3",
-    "pyyaml>=6.0.0",
+    "pyyaml>=6.0.4",
     "prompt_toolkit>=3.0",
     "mcp>=2.3.0,<3",
 ]
