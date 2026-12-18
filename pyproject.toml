@@ -46,7 +46,7 @@ dev = [
     "black>=26.10.1",  # Floor matters: Black's stable style changes across majors
     "mypy>=2.4.1,<3",  # Bounded: 2.0 flipped several defaults; cap avoids silent 3.x drift
     "pyright>=1.1.414",  # Type checking (complementary to mypy)
-    "types-PyYAML>=6.0.12.20261113",  # Type stubs for pyyaml
+    "types-PyYAML>=6.0.12.20261122",  # Type stubs for pyyaml
 ]
 
 [project.urls]
