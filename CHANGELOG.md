@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.5] - 2026-12-18
+
+### Added
+
+- **A bundled verification workflow for `burp:08000000-vulnerable-version-of-the-library-angular-core-found` (49 → 50)** — confirms the Angular version Burp fingerprinted, then asks the two questions the fingerprint cannot answer: whether that major version is still supported, and whether an advisory's code path is reachable. Reads `ng-version` from the main bundle, checks the support/EOL dates for the detected major, and reviews the bundle for the `bypassSecurityTrust*` sinks most Angular XSS advisories depend on. Burp rates this issue "tentative" for a reason — the version is the verified part.
+
+### Changed
+
+- **Five existing workflows gained steps:**
+  - *HSTS Missing From HTTPS Server* now also matches `burp:01000300`. Burp raises that issue per path, so the workflow compares each flagged path against the application root (a different `Server` header being the tell that a separate component bypasses the proxy adding the header), and checks whether a cleartext listener exists at all — with no HTTP endpoint to strip, the practical risk is lower and the finding may belong in the Security Headers write-up instead.
+  - *HTTP Missing Security Headers* and *HTTP Content Security Policy Review* each gained a step for products embedded on the **same origin** — a report server or viewer in an iframe, a vendor admin console, a separate IIS virtual application. These answer through their own server stack and often send no headers at all, and because they share the origin, a script-injection flaw in them runs with the application's privileges and undoes the application's own CSP.
+  - *TLS Certificate Review* gained a one-line `openssl s_client` summary (subject, issuer, SANs, validity, SHA-256 fingerprint) that settles issuer and wildcard use without nmap. The fingerprint is what shows several hosts or ports sharing one certificate — and one private key. Correct SNI is required, or a host behind a load balancer returns the default certificate.
+  - *Reflected Input* gained three steps: how to read a **URL-encoded** reflection inside an `href`/`src`/form-action attribute (still encoded, so not injectable on its own — typical of ASP.NET `ReturnUrl` echoes); an open-redirect test for redirect parameters, with the usual bypasses to try before closing it; and how to judge reflections in authenticated **JSON** responses, where `application/json` plus `nosniff` plus bearer auth makes a raw-character reflection a false positive, and what changes that.
+
+### Fixed
+
+- `docs/CUSTOM_WORKFLOWS.md` still cited 49 bundled workflows; corrected to 50.
+
 ## [4.0.4] - 2026-12-14
 
 ### Added
